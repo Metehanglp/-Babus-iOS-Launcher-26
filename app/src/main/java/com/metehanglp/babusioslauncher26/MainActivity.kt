@@ -59,7 +59,7 @@ private const val KEY_WIDGETS = "hosted_widgets"
 class MainActivity : ComponentActivity() {
     private lateinit var widgetHost: AppWidgetHost
     private lateinit var widgetManager: AppWidgetManager
-    private val hostedWidgetIds = mutableListOf<Int>()
+    private val hostedWidgetIds = mutableStateListOf<Int>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,7 +67,6 @@ class MainActivity : ComponentActivity() {
         widgetManager = AppWidgetManager.getInstance(this)
         getSharedPreferences(PREFS, 0).getString(KEY_WIDGETS, null)
             ?.split("|")?.mapNotNull { it.toIntOrNull() }?.let { hostedWidgetIds.addAll(it) }
-        widgetHost.startListening()
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         @Suppress("DEPRECATION")
