@@ -23,7 +23,8 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap\nimport androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -74,7 +75,8 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun LauncherHome(apps: List<LaunchApp>, onLaunch: (String) -> Unit) {\n    val context = LocalContext.current
+private fun LauncherHome(apps: List<LaunchApp>, onLaunch: (String) -> Unit) {
+    val context = LocalContext.current
     var search by remember { mutableStateOf("") }
     var showLibrary by remember { mutableStateOf(false) }
     var showControlCenter by remember { mutableStateOf(false) }
@@ -322,9 +324,9 @@ private fun GlassWidget(modifier: Modifier = Modifier, content: @Composable Colu
 }
 
 @Composable
-private fun QuickTile(label: String, onClick: () -> Unit) {
+private fun QuickTile(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(17.dp))
+        modifier.height(58.dp).clip(RoundedCornerShape(17.dp))
             .background(Color.White.copy(alpha = .16f))
             .border(1.dp, Color.White.copy(alpha = .20f), RoundedCornerShape(17.dp))
             .clickable(onClick = onClick).padding(10.dp),
