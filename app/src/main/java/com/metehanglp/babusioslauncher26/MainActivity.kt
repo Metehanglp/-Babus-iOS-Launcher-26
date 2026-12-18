@@ -10,6 +10,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -81,13 +84,17 @@ private fun LauncherHome(apps: List<LaunchApp>, onLaunch: (String) -> Unit) {
     var showLibrary by remember { mutableStateOf(false) }
     var showControlCenter by remember { mutableStateOf(false) }
     var page by remember { mutableIntStateOf(0) }
+    var liveTime by remember { mutableStateOf(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            liveTime = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+            delay(1000)
+        }
+    }
 
     val date = remember {
         SimpleDateFormat("EEEE, d MMMM", Locale("tr", "TR")).format(Date())
             .replaceFirstChar { it.uppercase(Locale("tr", "TR")) }
-    }
-    val time = remember {
-        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
     }
     val pages = apps.chunked(16).ifEmpty { listOf(emptyList()) }
     val visibleApps = pages[page.coerceIn(0, pages.lastIndex)]
@@ -129,7 +136,7 @@ private fun LauncherHome(apps: List<LaunchApp>, onLaunch: (String) -> Unit) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(time, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(liveTime, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("●●●", color = Color.White, fontSize = 8.sp)
                     Spacer(Modifier.width(7.dp))
@@ -146,7 +153,7 @@ private fun LauncherHome(apps: List<LaunchApp>, onLaunch: (String) -> Unit) {
             Spacer(Modifier.height(22.dp))
             Text(date, color = softWhite, fontSize = 15.sp, fontWeight = FontWeight.Medium)
             Text(
-                time,
+                liveTime,
                 color = Color.White,
                 fontSize = 62.sp,
                 lineHeight = 66.sp,
@@ -175,13 +182,23 @@ private fun LauncherHome(apps: List<LaunchApp>, onLaunch: (String) -> Unit) {
             Spacer(Modifier.height(19.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Uygulamalar", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Text("Düzenle  ···", color = softWhite, fontSize = 12.sp)
+                Text("•••", color = softWhite, fontSize = 18.sp, modifier = Modifier.clickable { showControlCenter = true }.padding(horizontal = 8.dp))
             }
             Spacer(Modifier.height(12.dp))
 
             LazyVerticalGrid(
                 columns = GridCells.Fixed(4),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).pointerInput(page, pages.size) {
+                    var totalDrag = 0f
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, dragAmount -> totalDrag += dragAmount; change.consume() },
+                        onDragEnd = {
+                            if (totalDrag < -65f) page = (page + 1).coerceAtMost(pages.lastIndex)
+                            else if (totalDrag > 65f) page = (page - 1).coerceAtLeast(0)
+                            totalDrag = 0f
+                        }
+                    )
+                },
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(15.dp),
                 contentPadding = PaddingValues(bottom = 8.dp)
@@ -345,9 +362,15 @@ private fun AppIcon(app: LaunchApp, size: Int) {
         app.icon.draw(canvas)
         image.asImageBitmap()
     }
-    Image(
-        bitmap = bitmap,
-        contentDescription = app.label,
-        modifier = Modifier.size(size.dp).clip(RoundedCornerShape(18.dp))
-    )
+    Box(
+        Modifier.size(size.dp)
+            .clip(RoundedCornerShape(19.dp))
+            .border(0.8.dp, Color.White.copy(alpha = .34f), RoundedCornerShape(19.dp))
+    ) {
+        Image(bitmap = bitmap, contentDescription = app.label, modifier = Modifier.fillMaxSize())
+        Box(
+            Modifier.fillMaxWidth().height((size * .34f).dp)
+                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = .27f), Color.White.copy(alpha = .015f))))
+        )
+    }
 }
