@@ -94,13 +94,13 @@ private fun BabusHome(apps: List<LaunchApp>, launch: (String) -> Unit) {
     var homePackages by remember {
         mutableStateOf(
             prefs.getString(KEY_HOME, null)?.split("|")?.filter { it in allPackages }
-                ?.ifEmpty { null } ?: apps.take(20).map { it.packageName }
+                ?.takeIf { it.isNotEmpty() } ?: apps.take(20).map { it.packageName }
         )
     }
     var dockPackages by remember {
         mutableStateOf(
             prefs.getString(KEY_DOCK, null)?.split("|")?.filter { it in allPackages }
-                ?.ifEmpty { null } ?: apps.filter {
+                ?.takeIf { it.isNotEmpty() } ?: apps.filter {
                     it.label.contains("phone", true) || it.label.contains("telefon", true) ||
                     it.label.contains("message", true) || it.label.contains("mesaj", true)
                 }.take(4).map { it.packageName }.ifEmpty { apps.take(4).map { a -> a.packageName } }
