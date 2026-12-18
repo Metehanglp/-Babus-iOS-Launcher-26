@@ -1,6 +1,8 @@
 package com.metehanglp.babusioslauncher26
 
 import android.content.Intent
+import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetManager
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -32,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -51,10 +54,20 @@ private val glassStroke = Color.White.copy(alpha = .25f)
 private const val PREFS = "babus_launcher"
 private const val KEY_HOME = "home_packages"
 private const val KEY_DOCK = "dock_packages"
+private const val KEY_WIDGETS = "hosted_widgets"
 
 class MainActivity : ComponentActivity() {
+    private lateinit var widgetHost: AppWidgetHost
+    private lateinit var widgetManager: AppWidgetManager
+    private val hostedWidgetIds = mutableListOf<Int>()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        widgetHost = AppWidgetHost(this, 1026)
+        widgetManager = AppWidgetManager.getInstance(this)
+        getSharedPreferences(PREFS, 0).getString(KEY_WIDGETS, null)
+            ?.split("|")?.mapNotNull { it.toIntOrNull() }?.let { hostedWidgetIds.addAll(it) }
+        widgetHost.startListening()
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         @Suppress("DEPRECATION")
@@ -67,12 +80,46 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 BabusHome(
                     apps = apps,
+                    widgetIds = hostedWidgetIds.toList(),
+                    widgetHost = widgetHost,
+                    widgetManager = widgetManager,
+                    addWidget = {
+                        val id = widgetHost.allocateAppWidgetId()
+                        val pick = Intent(AppWidgetManager.ACTION_APPWIDGET_PICK)
+                            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                        startActivityForResult(pick, 1026)
+                    },
                     launch = { packageName ->
                         packageManager.getLaunchIntentForPackage(packageName)?.let(::startActivity)
                     }
                 )
             }
         }
+    }
+
+    @Deprecated("Deprecated in Android API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 1026) {
+            val id = data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1) ?: -1
+            if (resultCode == RESULT_OK && id >= 0) {
+                hostedWidgetIds.add(id)
+                getSharedPreferences(PREFS, 0).edit()
+                    .putString(KEY_WIDGETS, hostedWidgetIds.joinToString("|")).apply()
+            } else if (id >= 0) {
+                widgetHost.deleteAppWidgetId(id)
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (::widgetHost.isInitialized) widgetHost.startListening()
+    }
+
+    override fun onStop() {
+        if (::widgetHost.isInitialized) widgetHost.stopListening()
+        super.onStop()
     }
 
     private fun loadApps(): List<LaunchApp> {
@@ -88,7 +135,14 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun BabusHome(apps: List<LaunchApp>, launch: (String) -> Unit) {
+private fun BabusHome(
+    apps: List<LaunchApp>,
+    widgetIds: List<Int>,
+    widgetHost: AppWidgetHost,
+    widgetManager: AppWidgetManager,
+    addWidget: () -> Unit,
+    launch: (String) -> Unit
+) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS, 0) }
     val allPackages = remember(apps) { apps.map { it.packageName }.toSet() }
@@ -167,17 +221,43 @@ private fun BabusHome(apps: List<LaunchApp>, launch: (String) -> Unit) {
             }
 
             Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-                GlassWidget(Modifier.weight(1f).height(88.dp)) {
-                    androidx.compose.material3.Text("HAVA DURUMU", color = muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    androidx.compose.material3.Text("☀   --°", color = ink, fontSize = 25.sp)
-                    androidx.compose.material3.Text("Hava durumu servisi", color = muted, fontSize = 9.sp)
+            if (widgetIds.isEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                    GlassWidget(Modifier.weight(1f).height(88.dp)) {
+                        androidx.compose.material3.Text("HAVA DURUMU", color = muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        androidx.compose.material3.Text("☀   --°", color = ink, fontSize = 25.sp)
+                        androidx.compose.material3.Text("Örnek görünüm • canlı veri değil", color = muted, fontSize = 8.sp)
+                    }
+                    GlassWidget(Modifier.weight(1f).height(88.dp)) {
+                        androidx.compose.material3.Text("TAKVİM", color = muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        androidx.compose.material3.Text(SimpleDateFormat("d", Locale.getDefault()).format(Date()), color = ink, fontSize = 34.sp, fontWeight = FontWeight.Light)
+                        androidx.compose.material3.Text(date.substringBefore(","), color = muted, fontSize = 10.sp)
+                    }
                 }
-                GlassWidget(Modifier.weight(1f).height(88.dp)) {
-                    androidx.compose.material3.Text("TAKVİM", color = muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    androidx.compose.material3.Text(SimpleDateFormat("d", Locale.getDefault()).format(Date()), color = ink, fontSize = 34.sp, fontWeight = FontWeight.Light)
-                    androidx.compose.material3.Text(date.substringBefore(","), color = muted, fontSize = 10.sp)
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    widgetIds.take(2).forEach { widgetId ->
+                        val provider = widgetManager.getAppWidgetInfo(widgetId)
+                        if (provider != null) {
+                            AndroidView(
+                                factory = { ctx -> widgetHost.createView(ctx, widgetId, provider).apply { setAppWidget(widgetId, provider) } },
+                                modifier = Modifier.fillMaxWidth().height(150.dp)
+                            )
+                        }
+                    }
                 }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                androidx.compose.material3.Text(
+                    "＋ Widget ekle",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(18.dp))
+                        .background(Color.White.copy(alpha = .18f))
+                        .clickable(onClick = addWidget)
+                        .padding(horizontal = 13.dp, vertical = 7.dp)
+                )
             }
 
             Spacer(Modifier.height(16.dp))
