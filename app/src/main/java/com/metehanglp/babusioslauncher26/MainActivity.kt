@@ -83,6 +83,8 @@ private fun LauncherHome(apps: List<LaunchApp>, onLaunch: (String) -> Unit) {
     var search by remember { mutableStateOf("") }
     var showLibrary by remember { mutableStateOf(false) }
     var showControlCenter by remember { mutableStateOf(false) }
+    var showCustomize by remember { mutableStateOf(false) }
+    var iconStyle by remember { mutableStateOf("Clear") }
     var page by remember { mutableIntStateOf(0) }
     var liveTime by remember { mutableStateOf(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())) }
     LaunchedEffect(Unit) {
@@ -182,7 +184,7 @@ private fun LauncherHome(apps: List<LaunchApp>, onLaunch: (String) -> Unit) {
             Spacer(Modifier.height(19.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Uygulamalar", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Text("•••", color = softWhite, fontSize = 18.sp, modifier = Modifier.clickable { showControlCenter = true }.padding(horizontal = 8.dp))
+                Text("Düzenle", color = softWhite, fontSize = 12.sp, modifier = Modifier.clickable { showCustomize = true }.padding(horizontal = 8.dp))
             }
             Spacer(Modifier.height(12.dp))
 
@@ -208,7 +210,7 @@ private fun LauncherHome(apps: List<LaunchApp>, onLaunch: (String) -> Unit) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.fillMaxWidth().clickable { onLaunch(app.packageName) }
                     ) {
-                        AppIcon(app, 57)
+                        AppIcon(app, 57, iconStyle)
                         Spacer(Modifier.height(5.dp))
                         Text(app.label, color = Color.White, fontSize = 10.sp, maxLines = 1, textAlign = TextAlign.Center)
                     }
@@ -251,7 +253,7 @@ private fun LauncherHome(apps: List<LaunchApp>, onLaunch: (String) -> Unit) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 apps.take(4).forEach { app ->
-                    Box(Modifier.clickable { onLaunch(app.packageName) }) { AppIcon(app, 53) }
+                    Box(Modifier.clickable { onLaunch(app.packageName) }) { AppIcon(app, 53, iconStyle) }
                 }
             }
             Spacer(Modifier.height(7.dp))
@@ -268,6 +270,33 @@ private fun LauncherHome(apps: List<LaunchApp>, onLaunch: (String) -> Unit) {
         Box(
             Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 2.dp, end = 16.dp)
                 .size(1.dp).clickable { showControlCenter = true }
+        )
+    }
+
+    if (showCustomize) {
+        AlertDialog(
+            onDismissRequest = { showCustomize = false },
+            containerColor = Color(0xE92B344A),
+            title = { Text("Ana Ekranı Özelleştir", color = Color.White) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Simge görünümü", color = softWhite)
+                    listOf("Default", "Light", "Dark", "Clear", "Tinted").forEach { option ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
+                                .background(if (iconStyle == option) Color.White.copy(alpha = .24f) else Color.White.copy(alpha = .08f))
+                                .clickable { iconStyle = option }.padding(13.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(option, color = Color.White)
+                            if (iconStyle == option) Text("✓", color = Color.White)
+                        }
+                    }
+                    Text("Not: Görünüm, Android'deki yüklü uygulama simgelerine cam katmanı uygular. Apple'a ait özel simge çizimleri kullanılmaz.", color = softWhite, fontSize = 10.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = { showCustomize = false }) { Text("Bitti") } }
         )
     }
 
@@ -293,7 +322,7 @@ private fun LauncherHome(apps: List<LaunchApp>, onLaunch: (String) -> Unit) {
                                 Modifier.clickable { onLaunch(app.packageName); showLibrary = false }.padding(8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                AppIcon(app, 48)
+                                AppIcon(app, 48, iconStyle)
                                 Text(app.label, color = Color.White, fontSize = 11.sp, maxLines = 1)
                             }
                         }
@@ -354,7 +383,7 @@ private fun QuickTile(label: String, modifier: Modifier = Modifier, onClick: () 
 }
 
 @Composable
-private fun AppIcon(app: LaunchApp, size: Int) {
+private fun AppIcon(app: LaunchApp, size: Int, style: String = "Clear") {
     val bitmap = remember(app.icon) {
         val image = android.graphics.Bitmap.createBitmap(144, 144, android.graphics.Bitmap.Config.ARGB_8888)
         val canvas = android.graphics.Canvas(image)
@@ -362,15 +391,32 @@ private fun AppIcon(app: LaunchApp, size: Int) {
         app.icon.draw(canvas)
         image.asImageBitmap()
     }
+    val glassBase = when (style) {
+        "Dark" -> Color(0xFF111827).copy(alpha = .28f)
+        "Tinted" -> Color(0xFF83B8F4).copy(alpha = .28f)
+        "Clear" -> Color.White.copy(alpha = .16f)
+        "Light" -> Color.White.copy(alpha = .32f)
+        else -> Color.Transparent
+    }
     Box(
         Modifier.size(size.dp)
             .clip(RoundedCornerShape(19.dp))
-            .border(0.8.dp, Color.White.copy(alpha = .34f), RoundedCornerShape(19.dp))
+            .background(glassBase)
+            .border(0.8.dp, Color.White.copy(alpha = if (style == "Clear") .48f else .34f), RoundedCornerShape(19.dp))
     ) {
         Image(bitmap = bitmap, contentDescription = app.label, modifier = Modifier.fillMaxSize())
+        if (style != "Default") {
+            val sheen = when (style) {
+                "Dark" -> Brush.verticalGradient(listOf(Color.Black.copy(alpha = .22f), Color.Black.copy(alpha = .04f)))
+                "Tinted" -> Brush.verticalGradient(listOf(Color(0xFF9BCBFF).copy(alpha = .30f), Color(0xFF4779B8).copy(alpha = .13f)))
+                "Light" -> Brush.verticalGradient(listOf(Color.White.copy(alpha = .25f), Color.White.copy(alpha = .06f)))
+                else -> Brush.verticalGradient(listOf(Color.White.copy(alpha = .22f), Color.White.copy(alpha = .02f)))
+            }
+            Box(Modifier.fillMaxSize().background(sheen))
+        }
         Box(
             Modifier.fillMaxWidth().height((size * .34f).dp)
-                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = .27f), Color.White.copy(alpha = .015f))))
+                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = .30f), Color.White.copy(alpha = .015f))))
         )
     }
 }
