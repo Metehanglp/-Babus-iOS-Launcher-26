@@ -9,6 +9,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
@@ -42,111 +43,374 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private data class LaunchApp(val label:String,val packageName:String,val icon:android.graphics.drawable.Drawable)
-private val ink=Color(0xFFF9FAFF)
-private val stroke=Color.White.copy(alpha=.30f)
+private data class LaunchApp(val label: String, val packageName: String, val icon: android.graphics.drawable.Drawable)
+private val ink = Color(0xFFF8F8FC)
+private val muted = Color(0xFFBFC7D8)
+private val glassStroke = Color.White.copy(alpha = .25f)
+private const val PREFS = "babus_launcher"
+private const val KEY_HOME = "home_packages"
+private const val KEY_DOCK = "dock_packages"
 
-class MainActivity:ComponentActivity(){
- override fun onCreate(savedInstanceState:Bundle?){
-  super.onCreate(savedInstanceState)
-  window.statusBarColor=android.graphics.Color.TRANSPARENT
-  window.navigationBarColor=android.graphics.Color.TRANSPARENT
-  @Suppress("DEPRECATION")
-  window.decorView.systemUiVisibility=android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
-  val pm=packageManager
-  val intent=Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-  val apps=pm.queryIntentActivities(intent,0).mapNotNull{ i-> val label=i.loadLabel(pm)?.toString()?:return@mapNotNull null; LaunchApp(label,i.activityInfo.packageName,i.loadIcon(pm)) }.distinctBy{it.packageName}.sortedBy{it.label.lowercase()}
-  setContent { MaterialTheme(colorScheme=darkColorScheme()){ Home(apps){ p->packageManager.getLaunchIntentForPackage(p)?.let(::startActivity) } } }
- }
-}
-
-@Composable private fun Home(apps:List<LaunchApp>,launch:(String)->Unit){
- val context=LocalContext.current
- var page by remember{mutableIntStateOf(0)}
- var library by remember{mutableStateOf(false)}
- var control by remember{mutableStateOf(false)}
- var query by remember{mutableStateOf("")}
- var clock by remember{mutableStateOf(time("HH:mm"))}
- var date by remember{mutableStateOf(time("EEEE, d MMMM"))}
- LaunchedEffect(Unit){while(true){clock=time("HH:mm");date=time("EEEE, d MMMM");delay(1000)}}
- val pages=apps.chunked(20).ifEmpty{listOf(emptyList())}
- val shown=pages[page.coerceIn(0,pages.lastIndex)]
- val dock=remember(apps){ val keys=listOf("telefon","phone","mesaj","message","chrome","camera","kamera"); (keys.mapNotNull{k->apps.firstOrNull{it.label.contains(k,true)}}.distinctBy{it.packageName}+apps).distinctBy{it.packageName}.take(4) }
- Box(Modifier.fillMaxSize()){
-  Wallpaper()
-  Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal=19.dp)){
-   Row(Modifier.fillMaxWidth().height(30.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
-    androidx.compose.material3.Text(clock,color=ink,fontWeight=FontWeight.Bold,fontSize=15.sp)
-    androidx.compose.material3.Text("●●●   ⌁   ▰",color=ink,fontSize=12.sp)
-   }
-   Spacer(Modifier.height(10.dp))
-   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
-    Column { androidx.compose.material3.Text(date.replaceFirstChar{it.uppercase(Locale("tr","TR"))},color=ink.copy(alpha=.88f),fontSize=14.sp); androidx.compose.material3.Text(clock,color=ink,fontSize=55.sp,fontWeight=FontWeight.Light,letterSpacing=(-2).sp) }
-    Column(horizontalAlignment=Alignment.CenterHorizontally){ CircleAction("☼"){control=true}; androidx.compose.material3.Text("Kontrol",color=ink,fontSize=10.sp) }
-   }
-   Spacer(Modifier.height(12.dp))
-   Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
-    Widget(Modifier.weight(1f).height(88.dp)){ androidx.compose.material3.Text("HAVA DURUMU",color=ink.copy(alpha=.75f),fontSize=9.sp,fontWeight=FontWeight.Bold); androidx.compose.material3.Text("☀   --°",color=ink,fontSize=25.sp); androidx.compose.material3.Text("Konum bilgisi",color=ink.copy(alpha=.7f),fontSize=9.sp) }
-    Widget(Modifier.weight(1f).height(88.dp)){ androidx.compose.material3.Text("TAKVİM",color=ink.copy(alpha=.75f),fontSize=9.sp,fontWeight=FontWeight.Bold); androidx.compose.material3.Text(SimpleDateFormat("d",Locale.getDefault()).format(Date()),color=ink,fontSize=35.sp,fontWeight=FontWeight.Light); androidx.compose.material3.Text(date.substringBefore(","),color=ink.copy(alpha=.8f),fontSize=10.sp) }
-   }
-   Spacer(Modifier.height(15.dp))
-   LazyVerticalGrid(columns=GridCells.Fixed(4),modifier=Modifier.weight(1f).pointerInput(page,pages.size){var d=0f;detectHorizontalDragGestures(onHorizontalDrag={c,a->d+=a;c.consume()},onDragEnd={if(d < -55)page=(page+1).coerceAtMost(pages.lastIndex);if(d>55)page=(page-1).coerceAtLeast(0);d=0f})},horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(16.dp),contentPadding=PaddingValues(bottom=8.dp)){
-    items(shown,key={it.packageName}){app->Column(Modifier.fillMaxWidth().clickable{launch(app.packageName)},horizontalAlignment=Alignment.CenterHorizontally){AppIcon(app,57);Spacer(Modifier.height(5.dp));androidx.compose.material3.Text(app.label,color=ink,fontSize=10.sp,maxLines=1,textAlign=TextAlign.Center)}}
-   }
-   Row(Modifier.fillMaxWidth().padding(bottom=8.dp),horizontalArrangement=Arrangement.Center){pages.forEachIndexed{i,_->Box(Modifier.padding(horizontal=3.dp).size(if(i==page)6.dp else 5.dp).clip(CircleShape).background(if(i==page)ink else ink.copy(alpha=.4f)).clickable{page=i})}}
-   Row(Modifier.fillMaxWidth().height(40.dp).clip(CircleShape).background(Color.White.copy(alpha=.20f)).border(1.dp,stroke,CircleShape).clickable{library=true},horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){androidx.compose.material3.Text("⌕   Ara",color=ink,fontSize=14.sp)}
-   Spacer(Modifier.height(9.dp))
-   Row(Modifier.fillMaxWidth().height(79.dp).shadow(10.dp,RoundedCornerShape(28.dp)).clip(RoundedCornerShape(28.dp)).background(Brush.verticalGradient(listOf(Color.White.copy(alpha=.32f),Color.White.copy(alpha=.14f)))).border(1.dp,stroke,RoundedCornerShape(28.dp)).padding(horizontal=10.dp),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){dock.forEach{a->Box(Modifier.clickable{launch(a.packageName)}){AppIcon(a,53)}}}
-   Spacer(Modifier.height(8.dp));Box(Modifier.fillMaxWidth().height(5.dp),contentAlignment=Alignment.Center){Box(Modifier.width(45.dp).height(4.dp).clip(CircleShape).background(ink))}
-  }
-  Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(18.dp).pointerInput(Unit){var d=0f;detectVerticalDragGestures(onVerticalDrag={c,a->d+=a;c.consume()},onDragEnd={if(d>30)control=true;d=0f})})
- }
- if(library) Dialog(onDismissRequest={library=false;query=""},properties=DialogProperties(usePlatformDefaultWidth=false)){
-  Column(Modifier.fillMaxSize().background(Color(0xF2162034)).statusBarsPadding().navigationBarsPadding().padding(20.dp)){
-   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){androidx.compose.material3.Text("Uygulama Arşivi",color=ink,fontSize=26.sp,fontWeight=FontWeight.Bold);androidx.compose.material3.Text("Kapat",color=Color(0xFFB9D9FF),modifier=Modifier.clickable{library=false;query=""})}
-   Spacer(Modifier.height(16.dp))
-   Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Color.White.copy(alpha=.13f)).padding(13.dp)){androidx.compose.material3.Text("⌕  ",color=ink);Box{if(query.isEmpty())androidx.compose.material3.Text("Uygulamalarda Ara",color=ink.copy(alpha=.6f));BasicTextField(query,{query=it},singleLine=true,textStyle=TextStyle(color=ink,fontSize=15.sp))}}
-   Spacer(Modifier.height(16.dp))
-   LazyVerticalGrid(columns=GridCells.Fixed(4),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(18.dp)){items(apps.filter{it.label.contains(query,true)},key={it.packageName}){a->Column(Modifier.fillMaxWidth().clickable{launch(a.packageName);library=false;query=""},horizontalAlignment=Alignment.CenterHorizontally){AppIcon(a,55);Spacer(Modifier.height(5.dp));androidx.compose.material3.Text(a.label,color=ink,fontSize=10.sp,maxLines=1,textAlign=TextAlign.Center)}}}
-  }
- }
- if(control) Dialog(onDismissRequest={control=false},properties=DialogProperties(usePlatformDefaultWidth=false)){
-  Column(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF354D72),Color(0xF51B263D),Color(0xF011192A)))).statusBarsPadding().navigationBarsPadding().padding(20.dp)){
-   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){androidx.compose.material3.Text("Kontrol Merkezi",color=ink,fontSize=25.sp,fontWeight=FontWeight.Bold);androidx.compose.material3.Text("Bitti",color=Color(0xFFBBD9FF),modifier=Modifier.clickable{control=false})}
-   Spacer(Modifier.height(20.dp))
-   Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
-    Column(Modifier.weight(1f).height(190.dp).clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha=.15f)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
-     androidx.compose.material3.Text("Bağlantılar",color=ink,fontWeight=FontWeight.SemiBold)
-     Action("Wi-Fi","◉"){context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))}
-     Action("Bluetooth","ᛒ"){context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))}
-     Action("Uçak modu","✈"){context.startActivity(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS))}
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility =
+            android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+            android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        val apps = loadApps()
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                BabusHome(
+                    apps = apps,
+                    launch = { packageName ->
+                        packageManager.getLaunchIntentForPackage(packageName)?.let(::startActivity)
+                    }
+                )
+            }
+        }
     }
-    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(10.dp)){
-     ActionCard("Odak","◐"){context.startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS))}
-     ActionCard("Ekran","☼"){context.startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS))}
-     ActionCard("Ses","♫"){context.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS))}
+
+    private fun loadApps(): List<LaunchApp> {
+        val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return packageManager.queryIntentActivities(query, 0)
+            .mapNotNull { info ->
+                val label = info.loadLabel(packageManager)?.toString() ?: return@mapNotNull null
+                LaunchApp(label, info.activityInfo.packageName, info.loadIcon(packageManager))
+            }
+            .distinctBy { it.packageName }
+            .sortedBy { it.label.lowercase(Locale.getDefault()) }
     }
-   }
-   Spacer(Modifier.height(12.dp))
-   Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha=.15f)).padding(14.dp)){androidx.compose.material3.Text("Parlaklık ve medya",color=ink,fontWeight=FontWeight.SemiBold);androidx.compose.material3.Text("Android'in korumalı sistem kontrolleri için cihaz ayarları açılır.",color=ink.copy(alpha=.75f),fontSize=12.sp);Action("Ayarları aç","⚙"){context.startActivity(Intent(Settings.ACTION_SETTINGS))}}
-   Spacer(Modifier.weight(1f));androidx.compose.material3.Text("Bazı sistem anahtarları Android tarafından korunur.",color=ink.copy(alpha=.65f),fontSize=11.sp)
-  }
- }
 }
 
-private fun time(pattern:String)=SimpleDateFormat(pattern,Locale("tr","TR")).format(Date())
+@Composable
+private fun BabusHome(apps: List<LaunchApp>, launch: (String) -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences(PREFS, 0) }
+    val allPackages = remember(apps) { apps.map { it.packageName }.toSet() }
+    var homePackages by remember {
+        mutableStateOf(
+            prefs.getString(KEY_HOME, null)?.split("|")?.filter { it in allPackages }
+                ?.ifEmpty { null } ?: apps.take(20).map { it.packageName }
+        )
+    }
+    var dockPackages by remember {
+        mutableStateOf(
+            prefs.getString(KEY_DOCK, null)?.split("|")?.filter { it in allPackages }
+                ?.ifEmpty { null } ?: apps.filter {
+                    it.label.contains("phone", true) || it.label.contains("telefon", true) ||
+                    it.label.contains("message", true) || it.label.contains("mesaj", true)
+                }.take(4).map { it.packageName }.ifEmpty { apps.take(4).map { a -> a.packageName } }
+        )
+    }
+    var page by remember { mutableIntStateOf(0) }
+    var library by remember { mutableStateOf(false) }
+    var control by remember { mutableStateOf(false) }
+    var editApp by remember { mutableStateOf<LaunchApp?>(null) }
+    var query by remember { mutableStateOf("") }
+    var clock by remember { mutableStateOf(clockText()) }
+    var date by remember { mutableStateOf(dateText()) }
 
-@Composable private fun Wallpaper(){
- Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF172B50),Color(0xFF557BA7),Color(0xFFB8A9C8),Color(0xFFE6C6D2)))))
- Box(Modifier.offset(x=(-85).dp,y=120.dp).size(290.dp).background(Color(0xFF80D5F2).copy(alpha=.55f),CircleShape))
- Box(Modifier.offset(x=185.dp,y=310.dp).size(280.dp).background(Color(0xFFFFB9D1).copy(alpha=.48f),CircleShape))
- Box(Modifier.offset(x=20.dp,y=590.dp).size(300.dp).background(Color(0xFF5C6EAA).copy(alpha=.45f),CircleShape))
+    fun saveHome(value: List<String>) {
+        homePackages = value.distinct().filter { it in allPackages }
+        prefs.edit().putString(KEY_HOME, homePackages.joinToString("|")).apply()
+        page = 0
+    }
+    fun saveDock(value: List<String>) {
+        dockPackages = value.distinct().filter { it in allPackages }.take(4)
+        prefs.edit().putString(KEY_DOCK, dockPackages.joinToString("|")).apply()
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            clock = clockText()
+            date = dateText()
+            delay(1000)
+        }
+    }
+
+    val appByPackage = remember(apps) { apps.associateBy { it.packageName } }
+    val homeApps = homePackages.mapNotNull { appByPackage[it] }
+    val dockApps = dockPackages.mapNotNull { appByPackage[it] }
+    val pages = homeApps.chunked(20).ifEmpty { listOf(emptyList()) }
+    val visiblePage = pages[page.coerceIn(0, pages.lastIndex)]
+
+    Box(Modifier.fillMaxSize()) {
+        LiquidWallpaper()
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth().height(32.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                androidx.compose.material3.Text(clock, color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                androidx.compose.material3.Text("●●●   ◉   ▰", color = ink, fontSize = 12.sp)
+            }
+
+            Spacer(Modifier.height(15.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    androidx.compose.material3.Text(date, color = ink.copy(alpha = .86f), fontSize = 14.sp)
+                    androidx.compose.material3.Text(clock, color = ink, fontSize = 58.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    GlassCircle("☼") { control = true }
+                    androidx.compose.material3.Text("Kontrol", color = ink, fontSize = 10.sp)
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                GlassWidget(Modifier.weight(1f).height(88.dp)) {
+                    androidx.compose.material3.Text("HAVA DURUMU", color = muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    androidx.compose.material3.Text("☀   --°", color = ink, fontSize = 25.sp)
+                    androidx.compose.material3.Text("Hava durumu servisi", color = muted, fontSize = 9.sp)
+                }
+                GlassWidget(Modifier.weight(1f).height(88.dp)) {
+                    androidx.compose.material3.Text("TAKVİM", color = muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    androidx.compose.material3.Text(SimpleDateFormat("d", Locale.getDefault()).format(Date()), color = ink, fontSize = 34.sp, fontWeight = FontWeight.Light)
+                    androidx.compose.material3.Text(date.substringBefore(","), color = muted, fontSize = 10.sp)
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(4),
+                modifier = Modifier.weight(1f).pointerInput(page, pages.size) {
+                    var drag = 0f
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, amount -> drag += amount; change.consume() },
+                        onDragEnd = {
+                            if (drag < -55) page = (page + 1).coerceAtMost(pages.lastIndex)
+                            if (drag > 55) page = (page - 1).coerceAtLeast(0)
+                            drag = 0f
+                        }
+                    )
+                },
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(17.dp),
+                contentPadding = PaddingValues(bottom = 8.dp)
+            ) {
+                items(visiblePage, key = { it.packageName }) { app ->
+                    AppTile(
+                        app = app,
+                        size = 57,
+                        onClick = { launch(app.packageName) },
+                        onLongClick = { editApp = app }
+                    )
+                }
+            }
+
+            Row(Modifier.fillMaxWidth().padding(bottom = 9.dp), horizontalArrangement = Arrangement.Center) {
+                pages.forEachIndexed { index, _ ->
+                    Box(
+                        Modifier.padding(horizontal = 3.dp).size(if (index == page) 6.dp else 5.dp)
+                            .clip(CircleShape)
+                            .background(if (index == page) ink else ink.copy(alpha = .38f))
+                            .clickable { page = index }
+                    )
+                }
+            }
+
+            Row(
+                Modifier.fillMaxWidth().height(43.dp).clip(CircleShape)
+                    .background(Color.White.copy(alpha = .19f))
+                    .border(1.dp, glassStroke, CircleShape)
+                    .clickable { library = true },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                androidx.compose.material3.Text("⌕   Uygulama Arşivi", color = ink, fontSize = 14.sp)
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier.fillMaxWidth().height(78.dp).shadow(12.dp, RoundedCornerShape(27.dp))
+                    .clip(RoundedCornerShape(27.dp))
+                    .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = .31f), Color.White.copy(alpha = .13f))))
+                    .border(1.dp, glassStroke, RoundedCornerShape(27.dp))
+                    .padding(horizontal = 10.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                dockApps.forEach { app ->
+                    AppTile(app, 52, onClick = { launch(app.packageName) }, onLongClick = { editApp = app }, showLabel = false)
+                }
+                if (dockApps.isEmpty()) {
+                    androidx.compose.material3.Text("Uygulamaları dock'a eklemek için basılı tut", color = ink, fontSize = 10.sp)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().height(5.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.width(44.dp).height(4.dp).clip(CircleShape).background(ink.copy(alpha = .9f)))
+            }
+        }
+
+        Box(
+            Modifier.align(Alignment.TopCenter).fillMaxWidth().height(20.dp)
+                .pointerInput(Unit) {
+                    var distance = 0f
+                    detectVerticalDragGestures(
+                        onVerticalDrag = { change, amount -> distance += amount; change.consume() },
+                        onDragEnd = { if (distance > 30) control = true; distance = 0f }
+                    )
+                }
+        )
+    }
+
+    if (library) {
+        Dialog(onDismissRequest = { library = false; query = "" }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Column(Modifier.fillMaxSize().background(Color(0xF20D172B)).statusBarsPadding().navigationBarsPadding().padding(20.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Text("Uygulama Arşivi", color = ink, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                    androidx.compose.material3.Text("Bitti", color = Color(0xFFBBD9FF), modifier = Modifier.clickable { library = false; query = "" })
+                }
+                Spacer(Modifier.height(17.dp))
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = .13f)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Text("⌕  ", color = ink, fontSize = 20.sp)
+                    Box(Modifier.weight(1f)) {
+                        if (query.isEmpty()) androidx.compose.material3.Text("Uygulamalarda Ara", color = muted)
+                        BasicTextField(query, { query = it }, singleLine = true, textStyle = TextStyle(color = ink, fontSize = 15.sp))
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                LazyVerticalGrid(columns = GridCells.Fixed(4), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    items(apps.filter { it.label.contains(query, true) }, key = { it.packageName }) { app ->
+                        AppTile(app, 55, onClick = { launch(app.packageName); library = false; query = "" }, onLongClick = { editApp = app })
+                    }
+                }
+            }
+        }
+    }
+
+    if (control) {
+        Dialog(onDismissRequest = { control = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Column(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF536C91), Color(0xF51B2941), Color(0xF00C1425)))).statusBarsPadding().navigationBarsPadding().padding(20.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Text("Kontrol Merkezi", color = ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                    androidx.compose.material3.Text("Bitti", color = Color(0xFFBBD9FF), modifier = Modifier.clickable { control = false })
+                }
+                Spacer(Modifier.height(20.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f).height(190.dp).clip(RoundedCornerShape(25.dp)).background(Color.White.copy(alpha = .15f)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        androidx.compose.material3.Text("Bağlantılar", color = ink, fontWeight = FontWeight.SemiBold)
+                        ControlAction("Wi-Fi", "◉") { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
+                        ControlAction("Bluetooth", "ᛒ") { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+                        ControlAction("Uçak modu", "✈") { context.startActivity(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)) }
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ControlCard("Odak", "◐") { context.startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS)) }
+                        ControlCard("Ekran", "☼") { context.startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS)) }
+                        ControlCard("Ses", "♫") { context.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS)) }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = .15f)).padding(14.dp)) {
+                    androidx.compose.material3.Text("Sistem ayarları", color = ink, fontWeight = FontWeight.SemiBold)
+                    androidx.compose.material3.Text("Android'in koruduğu anahtarlar cihazın kendi ayarlarında açılır.", color = muted, fontSize = 12.sp)
+                    ControlAction("Tüm ayarları aç", "⚙") { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                }
+                Spacer(Modifier.weight(1f))
+                androidx.compose.material3.Text("Kontrol Merkezi • Babus iOS Launcher", color = muted, fontSize = 11.sp)
+            }
+        }
+    }
+
+    editApp?.let { app ->
+        Dialog(onDismissRequest = { editApp = null }) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Color(0xFF202C42)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                androidx.compose.material3.Text(app.label, color = ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                androidx.compose.material3.Text("Ana ekran ve dock düzenini buradan yönet.", color = muted, fontSize = 12.sp)
+                androidx.compose.material3.Text(
+                    if (app.packageName in homePackages) "Ana ekrandan kaldır" else "Ana ekrana ekle",
+                    color = ink, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = .10f)).clickable {
+                        saveHome(if (app.packageName in homePackages) homePackages - app.packageName else homePackages + app.packageName)
+                        editApp = null
+                    }.padding(14.dp)
+                )
+                androidx.compose.material3.Text(
+                    if (app.packageName in dockPackages) "Dock'tan kaldır" else "Dock'a ekle",
+                    color = ink, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = .10f)).clickable {
+                        saveDock(if (app.packageName in dockPackages) dockPackages - app.packageName else dockPackages + app.packageName)
+                        editApp = null
+                    }.padding(14.dp)
+                )
+                androidx.compose.material3.Text("Varsayılan ana ekranı seç", color = Color(0xFFBBD9FF), modifier = Modifier.fillMaxWidth().clickable {
+                    editApp = null
+                    runCatching { context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
+                }.padding(14.dp))
+                androidx.compose.material3.Text("Kapat", color = muted, modifier = Modifier.align(Alignment.End).clickable { editApp = null }.padding(8.dp))
+            }
+        }
+    }
 }
-@Composable private fun Widget(modifier:Modifier=Modifier,content:@Composable ColumnScope.()->Unit){Column(modifier.clip(RoundedCornerShape(23.dp)).background(Brush.linearGradient(listOf(Color.White.copy(alpha=.29f),Color.White.copy(alpha=.11f)))).border(1.dp,stroke,RoundedCornerShape(23.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(2.dp),content=content)}
-@Composable private fun CircleAction(symbol:String,onClick:()->Unit){Box(Modifier.size(43.dp).clip(CircleShape).background(Color.White.copy(alpha=.18f)).border(1.dp,stroke,CircleShape).clickable(onClick=onClick),contentAlignment=Alignment.Center){androidx.compose.material3.Text(symbol,color=ink,fontSize=24.sp)}}
-@Composable private fun AppIcon(app:LaunchApp,size:Int){
- val bitmap=remember(app.icon){val b=android.graphics.Bitmap.createBitmap(144,144,android.graphics.Bitmap.Config.ARGB_8888);val c=android.graphics.Canvas(b);app.icon.setBounds(0,0,144,144);app.icon.draw(c);b.asImageBitmap()}
- Box(Modifier.size(size.dp).shadow(5.dp,RoundedCornerShape(17.dp)).clip(RoundedCornerShape(17.dp)).background(Color.White.copy(alpha=.12f)).border(.6.dp,Color.White.copy(alpha=.24f),RoundedCornerShape(17.dp))){Image(bitmap,contentDescription=app.label,modifier=Modifier.fillMaxSize())}
+
+private fun clockText() = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+private fun dateText() = SimpleDateFormat("EEEE, d MMMM", Locale("tr", "TR")).format(Date()).replaceFirstChar { it.uppercase(Locale("tr", "TR")) }
+
+@Composable
+private fun LiquidWallpaper() {
+    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF17233E), Color(0xFF536F98), Color(0xFFB8AFC9), Color(0xFFE5C8D7)))))
+    Box(Modifier.offset(x = (-100).dp, y = 130.dp).size(300.dp).background(Color(0xFF91DDF1).copy(alpha = .48f), CircleShape))
+    Box(Modifier.offset(x = 190.dp, y = 340.dp).size(280.dp).background(Color(0xFFFFB9D1).copy(alpha = .44f), CircleShape))
+    Box(Modifier.offset(x = 10.dp, y = 610.dp).size(300.dp).background(Color(0xFF6579B6).copy(alpha = .42f), CircleShape))
 }
-@Composable private fun Action(label:String,symbol:String,onClick:()->Unit){Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha=.10f)).clickable(onClick=onClick).padding(8.dp),verticalAlignment=Alignment.CenterVertically){androidx.compose.material3.Text(symbol,color=ink,fontSize=16.sp);Spacer(Modifier.width(8.dp));androidx.compose.material3.Text(label,color=ink,fontSize=11.sp)}}
-@Composable private fun ActionCard(label:String,symbol:String,onClick:()->Unit){Row(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha=.15f)).border(1.dp,stroke,RoundedCornerShape(20.dp)).clickable(onClick=onClick).padding(12.dp),verticalAlignment=Alignment.CenterVertically){androidx.compose.material3.Text(symbol,color=ink,fontSize=21.sp);Spacer(Modifier.width(8.dp));androidx.compose.material3.Text(label,color=ink,fontWeight=FontWeight.Medium)}}
+
+@Composable
+private fun GlassWidget(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.clip(RoundedCornerShape(23.dp)).background(Brush.linearGradient(listOf(Color.White.copy(alpha = .29f), Color.White.copy(alpha = .10f)))).border(1.dp, glassStroke, RoundedCornerShape(23.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
+}
+
+@Composable
+private fun GlassCircle(symbol: String, onClick: () -> Unit) {
+    Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = .18f)).border(1.dp, glassStroke, CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        androidx.compose.material3.Text(symbol, color = ink, fontSize = 24.sp)
+    }
+}
+
+@Composable
+private fun AppTile(app: LaunchApp, size: Int, onClick: () -> Unit, onLongClick: () -> Unit, showLabel: Boolean = true) {
+    val bitmap = remember(app.icon) {
+        val image = android.graphics.Bitmap.createBitmap(144, 144, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(image)
+        app.icon.setBounds(0, 0, 144, 144)
+        app.icon.draw(canvas)
+        image.asImageBitmap()
+    }
+    Column(
+        Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(Modifier.size(size.dp).shadow(6.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = .10f)).border(.7.dp, Color.White.copy(alpha = .25f), RoundedCornerShape(18.dp))) {
+            Image(bitmap, contentDescription = app.label, modifier = Modifier.fillMaxSize())
+        }
+        if (showLabel) {
+            Spacer(Modifier.height(5.dp))
+            androidx.compose.material3.Text(app.label, color = ink, fontSize = 10.sp, maxLines = 1, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+private fun ControlAction(label: String, symbol: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = .10f)).clickable(onClick = onClick).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.Text(symbol, color = ink, fontSize = 16.sp)
+        Spacer(Modifier.width(8.dp))
+        androidx.compose.material3.Text(label, color = ink, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun ControlCard(label: String, symbol: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = .15f)).border(1.dp, glassStroke, RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.Text(symbol, color = ink, fontSize = 21.sp)
+        Spacer(Modifier.width(8.dp))
+        androidx.compose.material3.Text(label, color = ink, fontWeight = FontWeight.Medium)
+    }
+}
