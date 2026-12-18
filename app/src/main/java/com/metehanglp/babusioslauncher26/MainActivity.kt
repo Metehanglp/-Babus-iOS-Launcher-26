@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -374,6 +375,7 @@ private fun GlassCircle(symbol: String, onClick: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AppTile(app: LaunchApp, size: Int, onClick: () -> Unit, onLongClick: () -> Unit, showLabel: Boolean = true) {
     val bitmap = remember(app.icon) {
@@ -408,7 +410,7 @@ private fun ControlAction(label: String, symbol: String, onClick: () -> Unit) {
 
 @Composable
 private fun ControlCard(label: String, symbol: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = .15f)).border(1.dp, glassStroke, RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(78.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = .15f)).border(1.dp, glassStroke, RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.material3.Text(symbol, color = ink, fontSize = 21.sp)
         Spacer(Modifier.width(8.dp))
         androidx.compose.material3.Text(label, color = ink, fontWeight = FontWeight.Medium)
