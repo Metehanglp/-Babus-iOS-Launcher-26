@@ -23,7 +23,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap\nimport androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun LauncherHome(apps: List<LaunchApp>, onLaunch: (String) -> Unit) {
+private fun LauncherHome(apps: List<LaunchApp>, onLaunch: (String) -> Unit) {\n    val context = LocalContext.current
     var search by remember { mutableStateOf("") }
     var showLibrary by remember { mutableStateOf(false) }
     var showControlCenter by remember { mutableStateOf(false) }
@@ -294,12 +294,12 @@ private fun LauncherHome(apps: List<LaunchApp>, onLaunch: (String) -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Hızlı ayarlar", color = softWhite)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        QuickTile("Wi-Fi", Modifier.weight(1f)) { openSystemSetting(Settings.ACTION_WIFI_SETTINGS) }
-                        QuickTile("Bluetooth", Modifier.weight(1f)) { openSystemSetting(Settings.ACTION_BLUETOOTH_SETTINGS) }
+                        QuickTile("Wi-Fi", Modifier.weight(1f)) { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
+                        QuickTile("Bluetooth", Modifier.weight(1f)) { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        QuickTile("Ekran", Modifier.weight(1f)) { openSystemSetting(Settings.ACTION_DISPLAY_SETTINGS) }
-                        QuickTile("Ses", Modifier.weight(1f)) { openSystemSetting(Settings.ACTION_SOUND_SETTINGS) }
+                        QuickTile("Ekran", Modifier.weight(1f)) { context.startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS)) }
+                        QuickTile("Ses", Modifier.weight(1f)) { context.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS)) }
                     }
                     Text("Android güvenlik nedeniyle bazı sistem anahtarlarını doğrudan değiştirmeye izin vermez; ilgili ayarı burada açıyoruz.", color = softWhite, fontSize = 11.sp)
                 }
