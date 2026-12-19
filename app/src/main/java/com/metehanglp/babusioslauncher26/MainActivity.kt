@@ -199,19 +199,18 @@ private fun BabusHome(
                 .padding(horizontal = 20.dp)
         ) {
             Row(
-                Modifier.fillMaxWidth().height(32.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                Modifier.fillMaxWidth().height(26.dp),
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                androidx.compose.material3.Text(clock, color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 androidx.compose.material3.Text("●●●   ◉   ▰", color = ink, fontSize = 12.sp)
             }
 
-            Spacer(Modifier.height(15.dp))
+            Spacer(Modifier.height(7.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column {
-                    androidx.compose.material3.Text(date, color = ink.copy(alpha = .86f), fontSize = 14.sp)
-                    androidx.compose.material3.Text(clock, color = ink, fontSize = 58.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp)
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    androidx.compose.material3.Text(date, color = ink.copy(alpha = .88f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    androidx.compose.material3.Text(clock, color = ink, fontSize = 52.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     GlassCircle("☼") { control = true }
@@ -457,19 +456,48 @@ private fun GlassCircle(symbol: String, onClick: () -> Unit) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AppTile(app: LaunchApp, size: Int, onClick: () -> Unit, onLongClick: () -> Unit, showLabel: Boolean = true) {
-    val bitmap = remember(app.icon) {
-        val image = android.graphics.Bitmap.createBitmap(144, 144, android.graphics.Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(image)
-        app.icon.setBounds(0, 0, 144, 144)
-        app.icon.draw(canvas)
-        image.asImageBitmap()
+    val pkg = app.packageName.lowercase(Locale.ROOT)
+    val label = app.label.lowercase(Locale.ROOT)
+    val style = when {
+        "camera" in pkg || "kamera" in label -> Triple("◉", Color(0xFF777C86), Color(0xFF20232B))
+        "phone" in pkg || "dialer" in pkg || "telefon" in label -> Triple("☎", Color(0xFF63D66F), Color(0xFF159B56))
+        "message" in pkg || "messag" in label || "mesaj" in label -> Triple("●", Color(0xFF66E17B), Color(0xFF18A957))
+        "chrome" in pkg || "browser" in pkg || "internet" in label -> Triple("◉", Color(0xFF65B7FF), Color(0xFF2864D8))
+        "settings" in pkg || "ayar" in label -> Triple("⚙", Color(0xFFB9C2D0), Color(0xFF596477))
+        "youtube" in pkg || "youtube" in label -> Triple("▶", Color(0xFFFF7777), Color(0xFFE52332))
+        "maps" in pkg || "harita" in label -> Triple("⌖", Color(0xFF79D8A0), Color(0xFF2787A8))
+        "photos" in pkg || "gallery" in pkg || "galeri" in label -> Triple("✿", Color(0xFFFF9CC8), Color(0xFF8D75E8))
+        "gmail" in pkg || "mail" in label -> Triple("✉", Color(0xFFFF8C83), Color(0xFF4285F4))
+        "calendar" in pkg || "takvim" in label -> Triple("31", Color(0xFFFFFFFF), Color(0xFFE8EDF5))
+        "clock" in pkg || "saat" in label -> Triple("◷", Color(0xFFBCCBDF), Color(0xFF65758E))
+        "play" in pkg && "store" in pkg -> Triple("▶", Color(0xFF78D6B1), Color(0xFF4B8FE8))
+        "whatsapp" in pkg || "whatsapp" in label -> Triple("◔", Color(0xFF62DF91), Color(0xFF169B61))
+        "instagram" in pkg || "instagram" in label -> Triple("◎", Color(0xFFFFB36D), Color(0xFFB43E9D))
+        "spotify" in pkg || "spotify" in label -> Triple("♫", Color(0xFF6BE09A), Color(0xFF16834D))
+        else -> {
+            val colors = listOf(Color(0xFF6F9EFF), Color(0xFF9D82E8), Color(0xFFFF9A9D), Color(0xFF59C9C2), Color(0xFFE6A65F))
+            val c = colors[(pkg.hashCode().ushr(1)) % colors.size]
+            Triple(app.label.take(1).uppercase(Locale.getDefault()), c.copy(alpha = .95f), c.copy(alpha = .62f))
+        }
     }
     Column(
         Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(Modifier.size(size.dp).shadow(6.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = .10f)).border(.7.dp, Color.White.copy(alpha = .25f), RoundedCornerShape(18.dp))) {
-            Image(bitmap, contentDescription = app.label, modifier = Modifier.fillMaxSize())
+        Box(
+            Modifier.size(size.dp).shadow(9.dp, RoundedCornerShape(17.dp))
+                .clip(RoundedCornerShape(17.dp))
+                .background(Brush.linearGradient(listOf(style.second, style.third)))
+                .border(1.dp, Color.White.copy(alpha = .34f), RoundedCornerShape(17.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            androidx.compose.material3.Text(
+                style.first,
+                color = if (style.first == "31") Color(0xFFE65B65) else Color.White,
+                fontSize = if (style.first.length > 1) 23.sp else 30.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Box(Modifier.fillMaxWidth().height(1.dp).align(Alignment.TopCenter).background(Color.White.copy(alpha = .18f)))
         }
         if (showLabel) {
             Spacer(Modifier.height(5.dp))
