@@ -47,6 +47,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private data class LauncherFolder(val name: String, val packages: List<String>)
 private data class LaunchApp(val label: String, val packageName: String, val icon: android.graphics.drawable.Drawable)
 private val ink = Color(0xFFF8F8FC)
 private val muted = Color(0xFFBFC7D8)
@@ -168,6 +169,14 @@ private fun BabusHome(
     var showSettings by remember { mutableStateOf(false) }
     var widgetHeight by remember { mutableFloatStateOf(prefs.getInt("widget_height", 150).toFloat()) }
     var iconSize by remember { mutableFloatStateOf(prefs.getInt("icon_size", 57).toFloat()) }
+    var folders by remember { mutableStateOf(prefs.getString("launcher_folders", "").orEmpty().split(";").filter { it.contains(":") }.mapNotNull { raw ->
+        val parts = raw.split(":", limit = 2)
+        val members = parts.getOrNull(1)?.split(",").orEmpty().filter { it in allPackages }
+        if (members.size >= 2) LauncherFolder(parts[0], members) else null
+    }) }
+    var folderSource by remember { mutableStateOf<LaunchApp?>(null) }
+    var showFolderPicker by remember { mutableStateOf(false) }
+    var openedFolder by remember { mutableStateOf<LauncherFolder?>(null) }
     var clock by remember { mutableStateOf(clockText()) }
     var date by remember { mutableStateOf(dateText()) }
 
@@ -179,6 +188,10 @@ private fun BabusHome(
     fun saveDock(value: List<String>) {
         dockPackages = value.distinct().filter { it in allPackages }.take(4)
         prefs.edit().putString(KEY_DOCK, dockPackages.joinToString("|")).apply()
+    }
+    fun saveFolders(value: List<LauncherFolder>) {
+        folders = value
+        prefs.edit().putString("launcher_folders", value.joinToString(";") { it.name.replace(":", " ").replace(";", " ") + ":" + it.packages.joinToString(",") }).apply()
     }
 
     LaunchedEffect(Unit) {
@@ -290,6 +303,9 @@ private fun BabusHome(
                         onLongClick = { editApp = app }
                     )
                 }
+                items(folders, key = { "folder_" + it.name + it.packages.joinToString() }) { folder ->
+                    FolderTile(folder, onClick = { openedFolder = folder })
+                }
             }
 
             Row(Modifier.fillMaxWidth().padding(bottom = 9.dp), horizontalArrangement = Arrangement.Center) {
@@ -365,6 +381,54 @@ private fun BabusHome(
         }
     }
 
+    if (showFolderPicker) {
+        Dialog(onDismissRequest = { showFolderPicker = false; folderSource = null }) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0xFF202C42)).padding(18.dp)) {
+                androidx.compose.material3.Text("Klasöre eklenecek uygulamayı seç", color = ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(12.dp))
+                LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.heightIn(max = 360.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(apps.filter { it.packageName != folderSource?.packageName && it.packageName in homePackages }, key = { it.packageName }) { second ->
+                        AppTile(second, 48, onClick = {
+                            val first = folderSource
+                            if (first != null) {
+                                saveFolders(folders + LauncherFolder("Yeni Klasör", listOf(first.packageName, second.packageName)))
+                                saveHome(homePackages - first.packageName - second.packageName)
+                            }
+                            showFolderPicker = false
+                            folderSource = null
+                        }, onLongClick = {})
+                    }
+                }
+            }
+        }
+    }
+
+    openedFolder?.let { folder ->
+        var folderName by remember(folder) { mutableStateOf(folder.name) }
+        Dialog(onDismissRequest = { openedFolder = null }) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0xF21B2941)).padding(18.dp)) {
+                BasicTextField(folderName, { folderName = it }, singleLine = true, textStyle = TextStyle(color = ink, fontSize = 19.sp, fontWeight = FontWeight.Bold))
+                Spacer(Modifier.height(14.dp))
+                LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.heightIn(max = 320.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(folder.packages.mapNotNull { appByPackage[it] }, key = { it.packageName }) { app ->
+                        AppTile(app, 50, onClick = { launch(app.packageName); openedFolder = null }, onLongClick = {})
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    androidx.compose.material3.Text("Sil", color = Color(0xFFFFB4AB), modifier = Modifier.clickable {
+                        saveFolders(folders - folder)
+                        saveHome(homePackages + folder.packages)
+                        openedFolder = null
+                    }.padding(8.dp))
+                    androidx.compose.material3.Text("Kaydet", color = Color(0xFFBBD9FF), modifier = Modifier.clickable {
+                        saveFolders(folders.map { if (it == folder) it.copy(name = folderName.ifBlank { "Klasör" }) else it })
+                        openedFolder = null
+                    }.padding(8.dp))
+                }
+            }
+        }
+    }
+
     if (library) {
         Dialog(onDismissRequest = { library = false; query = "" }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Column(Modifier.fillMaxSize().background(Color(0xF20D172B)).statusBarsPadding().navigationBarsPadding().padding(20.dp)) {
@@ -435,6 +499,11 @@ private fun BabusHome(
                         editApp = null
                     }.padding(14.dp)
                 )
+                androidx.compose.material3.Text("Klasör oluştur", color = Color(0xFFBBD9FF), modifier = Modifier.fillMaxWidth().clickable {
+                    folderSource = app
+                    showFolderPicker = true
+                    editApp = null
+                }.padding(14.dp))
                 androidx.compose.material3.Text(
                     if (app.packageName in dockPackages) "Dock'tan kaldır" else "Dock'a ekle",
                     color = ink, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = .10f)).clickable {
@@ -461,6 +530,17 @@ private fun LiquidWallpaper() {
     Box(Modifier.offset(x = (-100).dp, y = 130.dp).size(300.dp).background(Color(0xFF91DDF1).copy(alpha = .48f), CircleShape))
     Box(Modifier.offset(x = 190.dp, y = 340.dp).size(280.dp).background(Color(0xFFFFB9D1).copy(alpha = .44f), CircleShape))
     Box(Modifier.offset(x = 10.dp, y = 610.dp).size(300.dp).background(Color(0xFF6579B6).copy(alpha = .42f), CircleShape))
+}
+
+@Composable
+private fun FolderTile(folder: LauncherFolder, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(57.dp).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = .20f)).border(1.dp, glassStroke, RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.Text("▦", color = ink, fontSize = 34.sp)
+        }
+        Spacer(Modifier.height(5.dp))
+        androidx.compose.material3.Text(folder.name, color = ink, fontSize = 10.sp, maxLines = 1, textAlign = TextAlign.Center)
+    }
 }
 
 @Composable
