@@ -165,6 +165,9 @@ private fun BabusHome(
     var control by remember { mutableStateOf(false) }
     var editApp by remember { mutableStateOf<LaunchApp?>(null) }
     var query by remember { mutableStateOf("") }
+    var showSettings by remember { mutableStateOf(false) }
+    var widgetHeight by remember { mutableFloatStateOf(prefs.getInt("widget_height", 150).toFloat()) }
+    var iconSize by remember { mutableFloatStateOf(prefs.getInt("icon_size", 57).toFloat()) }
     var clock by remember { mutableStateOf(clockText()) }
     var date by remember { mutableStateOf(dateText()) }
 
@@ -213,8 +216,11 @@ private fun BabusHome(
                     androidx.compose.material3.Text(clock, color = ink, fontSize = 52.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    GlassCircle("☼") { control = true }
-                    androidx.compose.material3.Text("Kontrol", color = ink, fontSize = 10.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GlassCircle("☼") { control = true }
+                        GlassCircle("⚙") { showSettings = true }
+                    }
+                    androidx.compose.material3.Text("Kontrol       Ayarlar", color = ink, fontSize = 9.sp)
                 }
             }
 
@@ -239,7 +245,7 @@ private fun BabusHome(
                         if (provider != null) {
                             AndroidView(
                                 factory = { ctx -> widgetHost.createView(ctx, widgetId, provider).apply { setAppWidget(widgetId, provider) } },
-                                modifier = Modifier.fillMaxWidth().height(150.dp)
+                                modifier = Modifier.fillMaxWidth().height(widgetHeight.dp)
                             )
                         }
                     }
@@ -279,7 +285,7 @@ private fun BabusHome(
                 items(visiblePage, key = { it.packageName }) { app ->
                     AppTile(
                         app = app,
-                        size = 57,
+                        size = iconSize.toInt(),
                         onClick = { launch(app.packageName) },
                         onLongClick = { editApp = app }
                     )
@@ -341,6 +347,22 @@ private fun BabusHome(
                     )
                 }
         )
+    }
+
+    if (showSettings) {
+        Dialog(onDismissRequest = { showSettings = false }) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Color(0xF21B2941)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    androidx.compose.material3.Text("Ana Ekran Ayarları", color = ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    androidx.compose.material3.Text("Bitti", color = Color(0xFFBBD9FF), modifier = Modifier.clickable { showSettings = false })
+                }
+                androidx.compose.material3.Text("Widget yüksekliği: ${widgetHeight.toInt()} dp", color = ink)
+                androidx.compose.material3.Slider(value = widgetHeight, onValueChange = { widgetHeight = it }, valueRange = 100f..260f, onValueChangeFinished = { prefs.edit().putInt("widget_height", widgetHeight.toInt()).apply() })
+                androidx.compose.material3.Text("Simge boyutu: ${iconSize.toInt()} dp", color = ink)
+                androidx.compose.material3.Slider(value = iconSize, onValueChange = { iconSize = it }, valueRange = 44f..68f, onValueChangeFinished = { prefs.edit().putInt("icon_size", iconSize.toInt()).apply() })
+                androidx.compose.material3.Text("Bu ayarlar kaydedilir. Duvar kâğıdı seçimi ve sürükle-bırak klasör düzeni sonraki aşamada eklenecek.", color = muted, fontSize = 12.sp)
+            }
+        }
     }
 
     if (library) {
